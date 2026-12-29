@@ -19,7 +19,7 @@ func soundProblem(_ error: Error) -> String {
 /// A sound for playing the melody back.
 struct Instrument: Identifiable, Hashable {
     enum Sound: Hashable {
-        case logic(URL)             // an .exs file of Logic's sampler
+        case sampled(URL)           // an .exs file
         case builtIn(UInt8)         // General MIDI program in the bank that comes with macOS
     }
     var name: String
@@ -29,21 +29,30 @@ struct Instrument: Identifiable, Hashable {
 
     var id: String {
         switch sound {
-        case .logic(let url): return url.path
+        case .sampled(let url): return url.path
         case .builtIn(let p): return "gm\(p)"
         }
     }
-    var isLogic: Bool { if case .logic = sound { return true } else { return false } }
+    var isSampled: Bool { if case .sampled = sound { return true } else { return false } }
+    /// Large sound libraries are often downloaded only in part.
+    var hasItsSamples: Bool {
+        guard case .sampled(let url) = sound, let data = try? Data(contentsOf: url) else { return true }
+        return SamplerFile(data).isComplete()
+    }
 }
 
-/// The sounds on this Mac: hand-picked ones from Logic, everything else Logic has, and Apple's basic set.
+/// The sounds on this Mac: hand-picked sampled ones, all other sampled ones that play, and Apple's basic set.
 struct InstrumentLibrary {
     var picks: [(group: String, items: [Instrument])]
     var folders: [(name: String, items: [Instrument])]
     var all: [Instrument] { picks.flatMap(\.items) + folders.flatMap(\.items) }
-    var hasLogic: Bool { picks.contains { $0.items.contains(where: \.isLogic) } }
 
-    static let logicFolder = URL(fileURLWithPath: "/Library/Application Support/Logic/Sampler Instruments")
+    #if TOUR
+    static let samplerFolder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SAMPLERS"] ?? standardFolder)
+    #else
+    static let samplerFolder = URL(fileURLWithPath: standardFolder)
+    #endif
+    private static let standardFolder = "/Library/Application Support/Logic/Sampler Instruments"
     static let bank = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
 
     static let basic: [Instrument] = [
@@ -51,7 +60,34 @@ struct InstrumentLibrary {
         ("Basic bass", 33), ("Basic violin", 40), ("Basic strings", 48), ("Basic flute", 73), ("Basic synth lead", 81), ("Basic synth pad", 89),
     ].map { Instrument(name: $0.0, group: "Built into macOS", sound: .builtIn($0.1), program: $0.1) }
 
-    // Tested outside Logic: they load, sound on every key and are in tune.
+    // Tested: Apple's sampler can't load the first group (errors -10868 and -10851) and plays nothing for the second,
+    // or nothing above C4 for Mini Marimba. Their samples are fine.
+    private static let unplayable: Set<String> = [
+        "01 Acoustic Pianos/Steinway Grand Piano 2", "01 Acoustic Pianos/Steinway Piano 2",
+        "04 Keyboards/Keyboard Collection/Muted Clank Keys", "04 Keyboards/Keyboard Collection/Pop Producer Keys",
+        "04 Keyboards/Mallets/Toy Glockenspiel", "04 Keyboards/Music Box", "04 Keyboards/Toy Piano",
+        "04 Keyboards/Producer Packs/Small Amped Acoustic Piano", "04 Keyboards/Producer Packs/Sweet Overdrive Kalimba",
+        "Chinese Traditional/Guzheng", "Japanese Traditional/Koto",
+
+        "04 Keyboards/Keyboard Collection/Rusty Piano", "04 Keyboards/Keyboard Collection/Taped Marimba", "04 Keyboards/Mallets/Mini Marimba",
+        "Studio Horns/Section Instruments/Studio Horns - 3 piece - RnB Section",
+        "Studio Horns/Section Instruments/Studio Horns - 6 piece - Soul Section",
+        "Studio Horns/Section Instruments/Studio Horns - 7 piece - Jazz Section",
+        "Studio Strings/Section Instruments/Disco Strings", "Studio Strings/Section Instruments/Singer Songwriter",
+        "Studio Strings/Section Instruments/Small Section", "Studio Strings/Section Instruments/String Ensemble",
+    ]
+
+    /// The same without some sounds, and without groups that are empty then.
+    func without(_ hidden: Set<String>) -> InstrumentLibrary {
+        var l = self
+        for i in l.picks.indices { l.picks[i].items.removeAll { hidden.contains($0.id) } }
+        for i in l.folders.indices { l.folders[i].items.removeAll { hidden.contains($0.id) } }
+        l.picks.removeAll(where: \.items.isEmpty)
+        l.folders.removeAll(where: \.items.isEmpty)
+        return l
+    }
+
+    // Tested: they load, sound on every key and are in tune.
     private static let chosen: [(String, [(String, String, UInt8)])] = [
         ("Piano and keys", [
             ("Yamaha Grand Piano", "01 Acoustic Pianos/Yamaha Grand Piano", 0),
@@ -82,8 +118,8 @@ struct InstrumentLibrary {
         let fm = FileManager.default
         var picks: [(String, [Instrument])] = chosen.compactMap { group, items in
             let found = items.compactMap { name, path, program -> Instrument? in
-                let url = logicFolder.appendingPathComponent(path + ".exs")
-                return fm.fileExists(atPath: url.path) ? Instrument(name: name, group: group, sound: .logic(url), program: program) : nil
+                let url = samplerFolder.appendingPathComponent(path + ".exs")
+                return fm.fileExists(atPath: url.path) ? Instrument(name: name, group: group, sound: .sampled(url), program: program) : nil
             }
             return found.isEmpty ? nil : (group, found)
         }
@@ -91,7 +127,7 @@ struct InstrumentLibrary {
 
         let skipped = ["drum", "texture", "z_internal", "other"]
         var folders: [(String, [Instrument])] = []
-        let top = (try? fm.contentsOfDirectory(at: logicFolder, includingPropertiesForKeys: nil)) ?? []
+        let top = (try? fm.contentsOfDirectory(at: samplerFolder, includingPropertiesForKeys: nil)) ?? []
         for folder in top.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             let raw = folder.lastPathComponent
             guard !skipped.contains(where: { raw.lowercased().contains($0) }) else { continue }
@@ -99,7 +135,8 @@ struct InstrumentLibrary {
             var items: [Instrument] = []
             if let e = fm.enumerator(at: folder, includingPropertiesForKeys: nil) {
                 for case let url as URL in e where url.pathExtension.lowercased() == "exs" {
-                    items.append(Instrument(name: url.deletingPathExtension().lastPathComponent, group: name, sound: .logic(url),
+                    guard !unplayable.contains(String(url.deletingPathExtension().path.dropFirst(samplerFolder.path.count + 1))) else { continue }
+                    items.append(Instrument(name: url.deletingPathExtension().lastPathComponent, group: name, sound: .sampled(url),
                                             program: program(for: name)))
                 }
             }
@@ -134,14 +171,21 @@ extension AVAudioUnitSampler {
     func load(_ instrument: Instrument) throws {
         try Samplers.alone {
             switch instrument.sound {
-            case .logic(let url): try loadInstrument(at: url)
+            case .sampled(let url):
+                do { try loadInstrument(at: url) } catch let error as NSError where error.code == -43 {
+                    guard let data = (try? Data(contentsOf: url)).flatMap({ SamplerFile($0).withWholeNames }) else { throw error }
+                    let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".exs")
+                    defer { try? FileManager.default.removeItem(at: copy) }
+                    try data.write(to: copy)
+                    try loadInstrument(at: copy)
+                }
             case .builtIn(let program): try loadSoundBankInstrument(at: InstrumentLibrary.bank, program: program, bankMSB: 0x79, bankLSB: 0)
             }
         }
     }
 }
 
-/// Logic's instruments differ a lot in loudness, and some sound an octave off or stay silent outside Logic.
+/// Sampled instruments differ a lot in loudness, and some sound an octave off or stay silent.
 /// One short silent test note tells how to correct that.
 struct Leveling: Codable {
     var gain: Float
@@ -188,7 +232,9 @@ struct Leveling: Codable {
         sampler.reset()
         try sampler.load(instrument)
         let buffer = AVAudioPCMBuffer(pcmFormat: Recording.format, frameCapacity: 4096)!
+        var atRealSpeed = false
         func render() throws -> [Float] {
+            if atRealSpeed { usleep(92_000) }
             guard try engine.renderOffline(4096, to: buffer) == .success else { return [] }
             return (0..<Int(buffer.frameLength)).map { 0.5 * (buffer.floatChannelData![0][$0] + buffer.floatChannelData![1][$0]) }
         }
@@ -201,6 +247,9 @@ struct Leveling: Codable {
         }
         var before: [Float] = [], now: [Float] = [], sound: [Float] = [], isSure = false
         for round in 0..<10 where !isSure {
+            // Some compressed samples (Faulty Memory) arrive too late for anything to be heard, unless it plays at real speed.
+            if round == 3, now.max()! <= 0.0008 { atRealSpeed = true }
+            if round == 6, atRealSpeed { break }
             if round > 0 {
                 for _ in 0..<4 { _ = try render() }       // lets the last note fade
                 usleep(20_000)                            // time for the disk
@@ -211,7 +260,7 @@ struct Leveling: Codable {
             isSure = now.max()! > 0.0008 && !before.isEmpty && zip(before, now).allSatisfy { abs($0 - $1) <= 0.1 * max($0, $1) }
         }
         let loudest = now.max()!
-        guard loudest > 0.0008 else { throw AppError("“\(instrument.name)” makes no sound outside Logic.") }
+        guard loudest > 0.0008 else { throw AppError("“\(instrument.name)” makes no sound outside its own app.") }
         var octave = 0
         if sound.count > 16000, let p = LivePitch(sampleRate: Recording.sampleRate).pitch(of: sound[8000..<16000]) {
             let off = (p - 60) / 12

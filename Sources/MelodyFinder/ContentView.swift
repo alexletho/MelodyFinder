@@ -142,7 +142,7 @@ struct MelodyView: View {
                 Toggle("Guitar neck", isOn: $guitar).toggleStyle(.checkbox).fixedSize()
                 NowPlaying()
                 Spacer()
-                Toggle("Bars", isOn: $bars).toggleStyle(.checkbox).fixedSize().help("Count in bars and beats, as in Logic: 5.2 is the second beat of bar 5. Off shows the time.")
+                Toggle("Bars", isOn: $bars).toggleStyle(.checkbox).fixedSize().help("Count in bars and beats: 5.2 is the second beat of bar 5. Off shows the time.")
                 Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary)
                 ZoomSlider(part: studio.part)
             }
@@ -172,7 +172,7 @@ struct MelodyView: View {
                 Toggle(isOn: $studio.editing) { Label("Edit Notes", systemImage: "pencil").labelStyle(.titleAndIcon) }
                     .help("Move, add, copy, stretch or delete notes, and line them up with the beat")
                 Menu {
-                    if studio.logicApp != nil { Button("Open in Logic") { studio.openInLogic() } }
+                    if let name = studio.musicAppName { Button("Open in \(name)") { studio.openInMusicApp() } }
                     Button("Save MIDI File…") { studio.exportMIDI() }
                     Button("Copy Note Names") { studio.copyNotes() }
                 } label: { Label("Export", systemImage: "square.and.arrow.up") }
@@ -443,7 +443,7 @@ struct InstrumentMenu: View {
                     Section(g.group) { ForEach(g.items) { item($0) } }
                 }
                 if !studio.library.folders.isEmpty {
-                    Menu("All Logic Instruments") {
+                    Menu("All Sampled Instruments") {
                         ForEach(studio.library.folders, id: \.name) { f in Menu(f.name) { ForEach(f.items) { item($0) } } }
                     }
                 }

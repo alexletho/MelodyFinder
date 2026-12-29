@@ -1,6 +1,6 @@
 import Foundation
 
-/// The bar ruler, with places written as in Logic: 5 is the start of bar 5, 5.2 its second beat, 5.2.3 the third sixteenth of that beat.
+/// The bar ruler, with places written as in music apps: 5 is the start of bar 5, 5.2 its second beat, 5.2.3 the third sixteenth of that beat.
 public enum Bars {
     public struct Mark: Equatable, Sendable {
         public var time: Double

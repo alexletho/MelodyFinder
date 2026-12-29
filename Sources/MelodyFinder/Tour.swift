@@ -181,6 +181,39 @@ enum Tour {
         state("after quick changes")
     }
 
+    /// `--tour <folder> --open <file> --menus [name of a sound that can't load]`: only sounds that play are offered.
+    /// The environment variable SAMPLERS replaces the folder of sampled instruments.
+    static func menus(_ studio: Studio, _ file: URL, broken: String?) async {
+        // Closing a message would quit the hidden app, as in `times`.
+        let stay: @convention(block) (AnyObject, AnyObject) -> Bool = { _, _ in false }
+        class_replaceMethod(type(of: NSApp.delegate!), #selector(NSApplicationDelegate.applicationShouldTerminateAfterLastWindowClosed(_:)), imp_implementationWithBlock(stay), "B@:@")
+        func check(_ what: String, _ ok: Bool, _ saw: String) { say("\(ok ? "ok  " : "FAIL") \(what): \(saw)") }
+        func loaded() async { for _ in 0..<1000 where studio.loadingInstrument { await wait(0.01) } }
+        let pulse = Pulse(), t = Date(), all = InstrumentLibrary.scan(), scanned = Date().timeIntervalSince(t)
+        let missing = await Task.detached { all.all.filter { !$0.hasItsSamples }.map(\.id) }.value
+        say(String(format: "listed in %.0f ms, samples looked up in %.0f ms, longest wait of the window %d ms", scanned * 1000, (Date().timeIntervalSince(t) - scanned) * 1000, pulse.take()))
+        await loaded()
+        let saved = UserDefaults.standard.string(forKey: "chosenInstrument") ?? "none"
+        say("saved \(saved), plays \(studio.instrument.name)")
+        if saved != "none", !studio.library.all.contains(where: { $0.id == saved }) {
+            check("a hidden choice is replaced quietly", studio.melodySound.note == nil && studio.problem == nil && !studio.loadingInstrument, studio.instrument.name)
+        }
+        studio.open(file)
+        while studio.stage == .working { await wait(0.1) }
+        await wait(1)
+        check("sounds without samples are hidden", !studio.library.all.contains { missing.contains($0.id) }, "\(missing.count) of \(all.folders.flatMap(\.items).count)")
+        if let broken, let i = studio.library.all.first(where: { $0.name == broken }) {
+            let before = studio.instrument
+            studio.choose(i); await loaded(); await wait(0.3)
+            check("a sound that fails is replaced and hidden", studio.instrument == before && studio.problem != nil && !studio.library.all.contains(i) && InstrumentLibrary.scan().all.contains(i), studio.problem ?? "no message")
+        }
+        check("no empty groups", studio.library.folders.allSatisfy { !$0.items.isEmpty } && studio.library.picks.allSatisfy { !$0.items.isEmpty }, "")
+        check("the basic sounds stay", InstrumentLibrary.basic.allSatisfy(studio.library.all.contains), "")
+        // The menu itself is filled only when it opens on the screen, so this lists what it's made from.
+        for g in studio.library.picks { say("PICKS \(g.group): \(g.items.map(\.name).joined(separator: ", "))") }
+        for f in studio.library.folders { say("GROUP \(f.name): \(f.items.count)") }
+    }
+
     /// `--tour <folder> --times <link of a video of about 30 s>`: times typed or pasted with a link, and a melody that
     /// doesn't begin at 0:00. Works while the app is hidden, and leaves the clipboard alone.
     static func times(_ studio: Studio, _ link: String) async {
@@ -1069,6 +1102,7 @@ enum Tour {
         if a.contains("--editing"), let file { await editing(studio, file); NSApp.terminate(nil); return }
         if a.contains("--muting"), let file { await muting(studio, file); NSApp.terminate(nil); return }
         if a.contains("--bars"), let file { await bars(studio, file); NSApp.terminate(nil); return }
+        if let i = a.firstIndex(of: "--menus"), let file { await menus(studio, file, broken: i + 1 < a.count ? a[i + 1] : nil); NSApp.terminate(nil); return }
         if CommandLine.arguments.contains("--sounds"), let file { await sounds(studio, file); NSApp.terminate(nil); return }
         await wait(1)
         if a.contains("--mixed"), let file, let w = NSApp.windows.first(where: { ($0.contentView?.bounds.width ?? 0) > 500 }) {

@@ -629,4 +629,32 @@ final class CoreTests: XCTestCase {
         let free = (0..<60).map { i in Note(id: i, pitch: 60, start: Double(i) * 0.5 + 0.23 * sin(Double(i * i)), end: Double(i) * 0.5 + 0.4) }
         XCTAssertEqual(Rhythm.refine(Tempo(bpm: 111.5, firstBeat: 0.33), notes: free), Tempo(bpm: 111.5, firstBeat: 0.33))
     }
+
+    /// Blocks of an .exs file: kind, then length, then a name at 20, folder at 164 and whole file name at 420.
+    private func block(_ kind: UInt8, _ size: Int, old: Bool = false, _ texts: [Int: String] = [:]) -> Data {
+        var d = Data(count: 84 + size)
+        d.replaceSubrange(0..<8, with: [1, 1, 0, kind | (old ? 0x80 : 0x40), UInt8(size & 255), UInt8(size >> 8) | (old ? 0x80 : 0), 0, 0])
+        for (at, t) in texts { d.replaceSubrange(at..<at + t.utf8.count, with: Data(t.utf8)) }
+        return d
+    }
+
+    func testFindsTheSamplesOfAnInstrument() {
+        for old in [false, true] {
+            let f = SamplerFile(block(0, 80, old: old) + block(1, 136, old: old) + block(3, 592, old: old, [20: "Guitar_conso#9FC40.caf", 164: "/a", 420: "Guitar_consolidated.caf"])
+                                + block(3, 336, old: old, [20: "C3.wav", 164: "/b"]))
+            XCTAssertEqual(f.samples, [.init(name: "Guitar_conso#9FC40.caf", folder: "/a", file: "Guitar_consolidated.caf"), .init(name: "C3.wav", folder: "/b", file: "C3.wav")])
+            XCTAssertTrue(f.isComplete { ["/a/Guitar_consolidated.caf", "/b/C3.wav"].contains($0) })
+            XCTAssertFalse(f.isComplete { $0 == "/b/C3.wav" })
+            let new = SamplerFile(f.withWholeNames!)
+            XCTAssertEqual(new.samples.map(\.name), ["Guitar_consolidated.caf", "C3.wav"])
+            XCTAssertNil(new.withWholeNames)
+        }
+    }
+
+    func testDamagedInstrumentFiles() {
+        let whole = block(0, 80) + block(3, 592, [20: "C3.wav", 164: "/b", 420: "C3.wav"])
+        for n in [0, 3, 84, 170, 300, whole.count - 1] { XCTAssertEqual(SamplerFile(whole.prefix(n)).samples, []) }
+        XCTAssertTrue(SamplerFile(Data()).isComplete { _ in false })
+        XCTAssertEqual(SamplerFile(whole.dropFirst(0)).samples.count, 1)
+    }
 }

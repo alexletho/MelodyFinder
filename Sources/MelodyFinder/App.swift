@@ -10,7 +10,7 @@ struct Entry {
     }
 }
 
-/// Logic's sampler sounds keep every sample file open (Yamaha Grand Piano has 346), but macOS lets apps opened
+/// Sampled sounds keep every sample file open (Yamaha Grand Piano has 346), but macOS lets apps opened
 /// from Finder have only 256 files open unless they ask for more. A Terminal often allows far more, which hides this.
 enum OpenFiles {
     static var limit: Int {
@@ -71,7 +71,7 @@ struct MenuCommands: Commands {
 }
 
 /// Developer check without a window: `MelodyFinder --check <file or YouTube link>`, `--check --reference <folder>`,
-/// `--check --listen <auto, lead, voice, bass, both, all or solo> <file>`, `--check --playback <file>` (silent), `--check --playback [--only <case>] [--repeat <times>]` (silent, pauses in many ways), `--check --loading` (quick changes of sound) or `--check --instruments [part of a name]`.
+/// `--check --listen <auto, lead, voice, bass, both, all or solo> <file>`, `--check --playback <file>` (silent), `--check --playback [--only <case>] [--repeat <times>]` (silent, pauses in many ways), `--check --loading` (quick changes of sound) or `--check --instruments [part of a path]`.
 enum Check {
     static func run() -> Never {
         let a = CommandLine.arguments
@@ -128,7 +128,7 @@ enum Check {
         Leveling.remembers = false
         let library = InstrumentLibrary.scan()
         player.mute()
-        let some = name.map { n in library.folders.flatMap(\.items).filter { $0.name.contains(n) } }
+        let some = name.map { n in library.folders.flatMap(\.items).filter { $0.id.contains(n) && $0.hasItsSamples } }
         for i in some ?? library.picks.flatMap(\.items) {
             let t = Date()
             do {

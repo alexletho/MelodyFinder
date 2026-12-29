@@ -3,7 +3,7 @@ import Foundation
 public enum MIDIFile {
     static let ticks = 480
 
-    /// A standard MIDI file, ready for Logic or GarageBand. A bass line gets a track of its own.
+    /// A standard MIDI file, ready for GarageBand and other music apps. A bass line gets a track of its own.
     public static func data(notes: [Note], tempo: Tempo, key: Key?, name: String, program: UInt8 = 0, bassProgram: UInt8 = 33) -> Data {
         let bass = notes.filter(\.isBass), melody = notes.filter { !$0.isBass }
         var tracks: [[UInt8]] = []

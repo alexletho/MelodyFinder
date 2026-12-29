@@ -60,7 +60,14 @@ final class Studio: ObservableObject {
     @Published private(set) var bassSound = Sound(instrument: InstrumentLibrary.basic.first { $0.program == 33 }!)
     var instrument: Instrument { melodySound.instrument }
     var loadingInstrument: Bool { melodySound.loading || bassSound.loading }
-    let library = InstrumentLibrary.scan()
+    /// The sounds in the menus: those that can play on this Mac.
+    @Published private(set) var library = InstrumentLibrary.scan().without(Failed.sounds)
+    /// Sounds that didn't load when they were chosen. Forgotten with the next version, which may load them.
+    private enum Failed {
+        static let key = "failedSounds " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+        static var sounds: Set<String> { Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
+        static func add(_ i: Instrument) { UserDefaults.standard.set(sounds.union([i.id]).sorted(), forKey: key) }
+    }
 
     /// The part of the melody in view. Kept here because the melody screen is made anew after the start screen.
     /// On its own, so that zooming and scrolling redraw the notes and not the whole window.
@@ -114,8 +121,13 @@ final class Studio: ObservableObject {
     init() {
         // Not "instrument": version 1.1 also saved the stand-in there when a sound failed.
         let saved = UserDefaults.standard.string(forKey: "chosenInstrument")
-        let pianos = library.picks.flatMap(\.items).filter { $0.isLogic && $0.program == 0 }
-        use([library.all.first { $0.id == saved }].compactMap { $0 } + pianos + [InstrumentLibrary.basic[0]], bass: false, picked: false)
+        let pianos = library.picks.flatMap(\.items).filter { $0.isSampled && $0.program == 0 }
+        use(([library.all.first { $0.id == saved }].compactMap { $0 } + pianos).filter(\.hasItsSamples) + [InstrumentLibrary.basic[0]], bass: false, picked: false)
+        let all = library.all
+        Task {
+            let incomplete = await Task.detached(priority: .utility) { Set(all.filter { !$0.hasItsSamples }.map(\.id)) }.value
+            if !incomplete.isEmpty { library = library.without(incomplete) }
+        }
         player.set(balance: balance)
     }
 
@@ -364,7 +376,7 @@ final class Studio: ObservableObject {
         if hasBass, bassSound.working == nil, !bassSound.loading {
             // Loaded when it's first needed.
             let saved = UserDefaults.standard.string(forKey: "chosenBass"), basses = library.picks.flatMap(\.items).filter { $0.program == 33 }
-            use([library.all.first { $0.id == saved }].compactMap { $0 } + basses + [InstrumentLibrary.basic[0]], bass: true, picked: false)
+            use(([library.all.first { $0.id == saved }].compactMap { $0 } + basses).filter(\.hasItsSamples) + [InstrumentLibrary.basic[0]], bass: true, picked: false)
         }
         // With the same recording it goes on playing, so that the changes can be compared by ear.
         if keepKey { pushNotes(); return }
@@ -599,6 +611,8 @@ final class Studio: ObservableObject {
                 }.value
                 if let result {
                     soundLog.error("\(i.id, privacy: .public) didn't load, may open \(OpenFiles.limit) files: \(String(describing: result), privacy: .public)")
+                    // Too many open files (-42) says nothing about the sound.
+                    if i.isSampled, (result as NSError).code != -42 { Failed.add(i); library = library.without([i.id]) }
                 }
                 guard turn == self[keyPath: sound].turn else { return }        // another one was chosen meanwhile
                 if let result { failure = failure ?? result; continue }
@@ -639,14 +653,14 @@ final class Studio: ObservableObject {
         do { try midi.write(to: url) } catch { problem = error.localizedDescription }
     }
 
-    var logicApp: URL? {
-        ["com.apple.logic10", "com.apple.logic"].lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
-            ?? ["/Applications/Logic Pro.app", "/Applications/Logic Pro X.app"].map { URL(fileURLWithPath: $0) }
-            .first { FileManager.default.fileExists(atPath: $0.path) }
+    /// The app that opens the melody, if it's installed.
+    private var musicApp: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.logic10") }
+    var musicAppName: String? {
+        musicApp.map { Bundle(url: $0)?.infoDictionary?["CFBundleName"] as? String ?? $0.deletingPathExtension().lastPathComponent }
     }
 
-    func openInLogic() {
-        guard let app = logicApp else { return }
+    func openInMusicApp() {
+        guard let app = musicApp else { return }
         do {
             let dir = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask)[0].appendingPathComponent("Melody Finder")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
