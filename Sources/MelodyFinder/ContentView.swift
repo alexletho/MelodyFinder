@@ -439,13 +439,8 @@ struct InstrumentMenu: View {
     var body: some View {
         HStack {
             Menu {
-                ForEach(studio.library.picks, id: \.group) { g in
-                    Section(g.group) { ForEach(g.items) { item($0) } }
-                }
-                if !studio.library.folders.isEmpty {
-                    Menu("All Sampled Instruments") {
-                        ForEach(studio.library.folders, id: \.name) { f in Menu(f.name) { ForEach(f.items) { item($0) } } }
-                    }
+                ForEach(studio.library.groups, id: \.name) { g in
+                    Section(g.name) { ForEach(g.items) { item($0) } }
                 }
             } label: {
                 Label(sound.instrument.name, systemImage: isBass ? "guitars" : "pianokeys")

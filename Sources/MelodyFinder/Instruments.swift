@@ -34,124 +34,64 @@ struct Instrument: Identifiable, Hashable {
         }
     }
     var isSampled: Bool { if case .sampled = sound { return true } else { return false } }
-    /// Large sound libraries are often downloaded only in part.
-    var hasItsSamples: Bool {
-        guard case .sampled(let url) = sound, let data = try? Data(contentsOf: url) else { return true }
-        return SamplerFile(data).isComplete()
-    }
+    /// The same kind of sound from macOS, which is always there.
+    var simple: Instrument { Instrument(name: name, group: group, sound: .builtIn(program), program: program) }
 }
 
-/// The sounds on this Mac: hand-picked sampled ones, all other sampled ones that play, and Apple's basic set.
+/// The sounds to choose from: one of each kind. Each plays a sampled instrument if this Mac has it, else the similar sound of macOS.
 struct InstrumentLibrary {
-    var picks: [(group: String, items: [Instrument])]
-    var folders: [(name: String, items: [Instrument])]
-    var all: [Instrument] { picks.flatMap(\.items) + folders.flatMap(\.items) }
+    private(set) var groups: [(name: String, items: [Instrument])]
+    var all: [Instrument] { groups.flatMap(\.items) }
 
     #if TOUR
-    static let samplerFolder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SAMPLERS"] ?? standardFolder)
+    private static let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SAMPLERS"] ?? standardFolder)
     #else
-    static let samplerFolder = URL(fileURLWithPath: standardFolder)
+    private static let folder = URL(fileURLWithPath: standardFolder)
     #endif
     private static let standardFolder = "/Library/Application Support/Logic/Sampler Instruments"
     static let bank = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
 
-    static let basic: [Instrument] = [
-        ("Basic piano", 0), ("Basic electric piano", 4), ("Basic nylon guitar", 24), ("Basic steel guitar", 25), ("Basic electric guitar", 27),
-        ("Basic bass", 33), ("Basic violin", 40), ("Basic strings", 48), ("Basic flute", 73), ("Basic synth lead", 81), ("Basic synth pad", 89),
-    ].map { Instrument(name: $0.0, group: "Built into macOS", sound: .builtIn($0.1), program: $0.1) }
-
-    // Tested: Apple's sampler can't load the first group (errors -10868 and -10851) and plays nothing for the second,
-    // or nothing above C4 for Mini Marimba. Their samples are fine.
-    private static let unplayable: Set<String> = [
-        "01 Acoustic Pianos/Steinway Grand Piano 2", "01 Acoustic Pianos/Steinway Piano 2",
-        "04 Keyboards/Keyboard Collection/Muted Clank Keys", "04 Keyboards/Keyboard Collection/Pop Producer Keys",
-        "04 Keyboards/Mallets/Toy Glockenspiel", "04 Keyboards/Music Box", "04 Keyboards/Toy Piano",
-        "04 Keyboards/Producer Packs/Small Amped Acoustic Piano", "04 Keyboards/Producer Packs/Sweet Overdrive Kalimba",
-        "Chinese Traditional/Guzheng", "Japanese Traditional/Koto",
-
-        "04 Keyboards/Keyboard Collection/Rusty Piano", "04 Keyboards/Keyboard Collection/Taped Marimba", "04 Keyboards/Mallets/Mini Marimba",
-        "Studio Horns/Section Instruments/Studio Horns - 3 piece - RnB Section",
-        "Studio Horns/Section Instruments/Studio Horns - 6 piece - Soul Section",
-        "Studio Horns/Section Instruments/Studio Horns - 7 piece - Jazz Section",
-        "Studio Strings/Section Instruments/Disco Strings", "Studio Strings/Section Instruments/Singer Songwriter",
-        "Studio Strings/Section Instruments/Small Section", "Studio Strings/Section Instruments/String Ensemble",
-    ]
-
-    /// The same without some sounds, and without groups that are empty then.
-    func without(_ hidden: Set<String>) -> InstrumentLibrary {
-        var l = self
-        for i in l.picks.indices { l.picks[i].items.removeAll { hidden.contains($0.id) } }
-        for i in l.folders.indices { l.folders[i].items.removeAll { hidden.contains($0.id) } }
-        l.picks.removeAll(where: \.items.isEmpty)
-        l.folders.removeAll(where: \.items.isEmpty)
-        return l
-    }
-
     // Tested: they load, sound on every key and are in tune.
     private static let chosen: [(String, [(String, String, UInt8)])] = [
-        ("Piano and keys", [
-            ("Yamaha Grand Piano", "01 Acoustic Pianos/Yamaha Grand Piano", 0),
-            ("Classical Piano", "01 Acoustic Pianos/Classical Piano", 0),
-            ("Grand Piano", "01 Acoustic Pianos/Grand Piano", 0),
-            ("Wurlitzer", "04 Keyboards/Keyboard Collection/Flea Market Wurli", 4),
+        ("Keys", [
+            ("Piano", "01 Acoustic Pianos/Yamaha Grand Piano", 0),
+            ("Electric Piano", "04 Keyboards/Keyboard Collection/Flea Market Wurli", 4),
+            ("Vibraphone", "04 Keyboards/Mallets/Vibraphone", 11),
         ]),
         ("Guitar and bass", [
-            ("Classical Guitar", "08 Guitars/Classical Acoustic Guitar", 24),
-            ("Steel String Guitar", "08 Guitars/Steel String Acoustic", 25),
-            ("Vintage Strat", "08 Guitars/Vintage Strat", 27),
-            ("Warm Electric Guitar", "08 Guitars/Warm Electric", 26),
-            ("Fingerstyle Bass", "02 Bass/02 Electric Bass/Fingerstyle Electric Bass", 33),
+            ("Acoustic Guitar", "08 Guitars/Steel String Acoustic", 25),
+            ("Electric Guitar", "08 Guitars/Vintage Strat", 27),
+            ("Bass Guitar", "02 Bass/02 Electric Bass/Fingerstyle Electric Bass", 33),
         ]),
         ("Orchestra", [
-            ("String Ensemble", "09 Orchestral/09 Strings/String Ensemble", 48),
+            ("Strings", "09 Orchestral/09 Strings/String Ensemble", 48),
             ("Flute", "09 Orchestral/01 Woodwinds/Flute Solo Legato", 73),
-            ("Alto Sax", "09 Orchestral/01 Woodwinds/Alto Sax", 65),
+            ("Saxophone", "09 Orchestral/01 Woodwinds/Alto Sax", 65),
             ("Trumpets", "09 Orchestral/02 Brass/Trumpets Legato", 56),
         ]),
         ("Synths", [
-            ("Mythic Sky Lead", "04 Keyboards/Producer Packs/Mythic Sky Synth Lead", 81),
-            ("Velvetine Pad", "04 Keyboards/Producer Packs/Velvetine Synth Pad", 89),
+            ("Synth Lead", "04 Keyboards/Producer Packs/Supreme Lead Synth", 81),
+            ("Synth Pluck", "04 Keyboards/Producer Packs/I-95 Silicon Pluck", 98),
+            ("Synth Pad", "04 Keyboards/Producer Packs/Velvetine Synth Pad", 89),
+            ("Synth Bass", "04 Keyboards/Producer Packs/Shelburne Road State Bass", 38),
         ]),
     ]
+    static let simplePiano = Instrument(name: "Piano", group: "Keys", sound: .builtIn(0), program: 0)
+    static let simpleBass = Instrument(name: "Bass Guitar", group: "Guitar and bass", sound: .builtIn(33), program: 33)
 
     static func scan() -> InstrumentLibrary {
-        let fm = FileManager.default
-        var picks: [(String, [Instrument])] = chosen.compactMap { group, items in
-            let found = items.compactMap { name, path, program -> Instrument? in
-                let url = samplerFolder.appendingPathComponent(path + ".exs")
-                return fm.fileExists(atPath: url.path) ? Instrument(name: name, group: group, sound: .sampled(url), program: program) : nil
-            }
-            return found.isEmpty ? nil : (group, found)
-        }
-        picks.append(("Built into macOS", basic))
-
-        let skipped = ["drum", "texture", "z_internal", "other"]
-        var folders: [(String, [Instrument])] = []
-        let top = (try? fm.contentsOfDirectory(at: samplerFolder, includingPropertiesForKeys: nil)) ?? []
-        for folder in top.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            let raw = folder.lastPathComponent
-            guard !skipped.contains(where: { raw.lowercased().contains($0) }) else { continue }
-            let name = String(raw.drop { $0.isNumber || $0 == " " })
-            var items: [Instrument] = []
-            if let e = fm.enumerator(at: folder, includingPropertiesForKeys: nil) {
-                for case let url as URL in e where url.pathExtension.lowercased() == "exs" {
-                    guard !unplayable.contains(String(url.deletingPathExtension().path.dropFirst(samplerFolder.path.count + 1))) else { continue }
-                    items.append(Instrument(name: url.deletingPathExtension().lastPathComponent, group: name, sound: .sampled(url),
-                                            program: program(for: name)))
-                }
-            }
-            if !items.isEmpty { folders.append((name, items.sorted { $0.name < $1.name })) }
-        }
-        return InstrumentLibrary(picks: picks.map { (group: $0.0, items: $0.1) }, folders: folders.map { (name: $0.0, items: $0.1) })
+        InstrumentLibrary(groups: chosen.map { group, items in
+            (name: group, items: items.map { name, path, program in
+                let url = folder.appendingPathComponent(path + ".exs")
+                let i = Instrument(name: name, group: group, sound: .sampled(url), program: program)
+                return FileManager.default.fileExists(atPath: url.path) ? i : i.simple
+            })
+        })
     }
 
-    private static func program(for folder: String) -> UInt8 {
-        let f = folder.lowercased()
-        if f.contains("bass") { return 33 }
-        if f.contains("guitar") { return 25 }
-        if f.contains("string") || f.contains("orchestr") { return 48 }
-        if f.contains("horn") { return 61 }
-        return 0
+    /// From now on this sound is the simple one of macOS, because its own didn't load.
+    mutating func simplify(_ i: Instrument) {
+        for g in groups.indices { groups[g].items = groups[g].items.map { $0 == i ? i.simple : $0 } }
     }
 }
 
@@ -171,14 +111,7 @@ extension AVAudioUnitSampler {
     func load(_ instrument: Instrument) throws {
         try Samplers.alone {
             switch instrument.sound {
-            case .sampled(let url):
-                do { try loadInstrument(at: url) } catch let error as NSError where error.code == -43 {
-                    guard let data = (try? Data(contentsOf: url)).flatMap({ SamplerFile($0).withWholeNames }) else { throw error }
-                    let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".exs")
-                    defer { try? FileManager.default.removeItem(at: copy) }
-                    try data.write(to: copy)
-                    try loadInstrument(at: copy)
-                }
+            case .sampled(let url): try loadInstrument(at: url)
             case .builtIn(let program): try loadSoundBankInstrument(at: InstrumentLibrary.bank, program: program, bankMSB: 0x79, bankLSB: 0)
             }
         }
@@ -228,13 +161,11 @@ struct Leveling: Codable {
         Self.booth = booth
         let engine = booth.engine, sampler = booth.sampler
         // Lets go of the large samples and their open files.
-        defer { try? sampler.load(InstrumentLibrary.basic[0]) }
+        defer { try? sampler.load(InstrumentLibrary.simplePiano) }
         sampler.reset()
         try sampler.load(instrument)
         let buffer = AVAudioPCMBuffer(pcmFormat: Recording.format, frameCapacity: 4096)!
-        var atRealSpeed = false
         func render() throws -> [Float] {
-            if atRealSpeed { usleep(92_000) }
             guard try engine.renderOffline(4096, to: buffer) == .success else { return [] }
             return (0..<Int(buffer.frameLength)).map { 0.5 * (buffer.floatChannelData![0][$0] + buffer.floatChannelData![1][$0]) }
         }
@@ -247,9 +178,6 @@ struct Leveling: Codable {
         }
         var before: [Float] = [], now: [Float] = [], sound: [Float] = [], isSure = false
         for round in 0..<10 where !isSure {
-            // Some compressed samples (Faulty Memory) arrive too late for anything to be heard, unless it plays at real speed.
-            if round == 3, now.max()! <= 0.0008 { atRealSpeed = true }
-            if round == 6, atRealSpeed { break }
             if round > 0 {
                 for _ in 0..<4 { _ = try render() }       // lets the last note fade
                 usleep(20_000)                            // time for the disk

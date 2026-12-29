@@ -56,18 +56,12 @@ final class Studio: ObservableObject {
         fileprivate var working: Instrument?        // the last one that loaded
         fileprivate var turn = 0
     }
-    @Published private(set) var melodySound = Sound(instrument: InstrumentLibrary.basic[0])
-    @Published private(set) var bassSound = Sound(instrument: InstrumentLibrary.basic.first { $0.program == 33 }!)
+    @Published private(set) var melodySound = Sound(instrument: InstrumentLibrary.simplePiano)
+    @Published private(set) var bassSound = Sound(instrument: InstrumentLibrary.simpleBass)
     var instrument: Instrument { melodySound.instrument }
     var loadingInstrument: Bool { melodySound.loading || bassSound.loading }
-    /// The sounds in the menus: those that can play on this Mac.
-    @Published private(set) var library = InstrumentLibrary.scan().without(Failed.sounds)
-    /// Sounds that didn't load when they were chosen. Forgotten with the next version, which may load them.
-    private enum Failed {
-        static let key = "failedSounds " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
-        static var sounds: Set<String> { Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
-        static func add(_ i: Instrument) { UserDefaults.standard.set(sounds.union([i.id]).sorted(), forKey: key) }
-    }
+    /// The sounds in the menus.
+    @Published private(set) var library = InstrumentLibrary.scan()
 
     /// The part of the melody in view. Kept here because the melody screen is made anew after the start screen.
     /// On its own, so that zooming and scrolling redraw the notes and not the whole window.
@@ -121,13 +115,8 @@ final class Studio: ObservableObject {
     init() {
         // Not "instrument": version 1.1 also saved the stand-in there when a sound failed.
         let saved = UserDefaults.standard.string(forKey: "chosenInstrument")
-        let pianos = library.picks.flatMap(\.items).filter { $0.isSampled && $0.program == 0 }
-        use(([library.all.first { $0.id == saved }].compactMap { $0 } + pianos).filter(\.hasItsSamples) + [InstrumentLibrary.basic[0]], bass: false, picked: false)
-        let all = library.all
-        Task {
-            let incomplete = await Task.detached(priority: .utility) { Set(all.filter { !$0.hasItsSamples }.map(\.id)) }.value
-            if !incomplete.isEmpty { library = library.without(incomplete) }
-        }
+        let known = library.all.first { $0.id == saved }
+        use([known, known?.simple, library.all[0], InstrumentLibrary.simplePiano].compactMap { $0 }, bass: false, picked: false)
         player.set(balance: balance)
     }
 
@@ -375,8 +364,8 @@ final class Studio: ObservableObject {
         notes = key.fit(found, mode: fit)
         if hasBass, bassSound.working == nil, !bassSound.loading {
             // Loaded when it's first needed.
-            let saved = UserDefaults.standard.string(forKey: "chosenBass"), basses = library.picks.flatMap(\.items).filter { $0.program == 33 }
-            use(([library.all.first { $0.id == saved }].compactMap { $0 } + basses).filter(\.hasItsSamples) + [InstrumentLibrary.basic[0]], bass: true, picked: false)
+            let saved = UserDefaults.standard.string(forKey: "chosenBass"), known = library.all.first { $0.id == saved }
+            use([known, known?.simple, library.all.first { $0.program == 33 }, InstrumentLibrary.simpleBass].compactMap { $0 }, bass: true, picked: false)
         }
         // With the same recording it goes on playing, so that the changes can be compared by ear.
         if keepKey { pushNotes(); return }
@@ -592,7 +581,7 @@ final class Studio: ObservableObject {
 
     /// The user picked a sound.
     func choose(_ i: Instrument, bass: Bool = false) {
-        use([i] + [bass ? bassSound.working : melodySound.working, InstrumentLibrary.basic[0]].compactMap { $0 }, bass: bass, picked: true)
+        use([i, i.simple, InstrumentLibrary.simplePiano], bass: bass, picked: true)
     }
 
     /// Loads the first of these sounds that works.
@@ -612,7 +601,7 @@ final class Studio: ObservableObject {
                 if let result {
                     soundLog.error("\(i.id, privacy: .public) didn't load, may open \(OpenFiles.limit) files: \(String(describing: result), privacy: .public)")
                     // Too many open files (-42) says nothing about the sound.
-                    if i.isSampled, (result as NSError).code != -42 { Failed.add(i); library = library.without([i.id]) }
+                    if i.isSampled, (result as NSError).code != -42 { library.simplify(i) }
                 }
                 guard turn == self[keyPath: sound].turn else { return }        // another one was chosen meanwhile
                 if let result { failure = failure ?? result; continue }
@@ -620,8 +609,9 @@ final class Studio: ObservableObject {
                 self[keyPath: sound].instrument = i
                 self[keyPath: sound].loading = false
                 if let failure {
-                    if picked { problem = "“\(first.name)” didn't load, so I kept \(i.name). \(soundProblem(failure))" }
-                    else { self[keyPath: sound].note = "\(first.name) didn't load" }
+                    let isSimple = i.name == first.name
+                    if picked { problem = "“\(first.name)” didn't load, so \(isSimple ? "a simpler one" : i.name) plays now. \(soundProblem(failure))" }
+                    else { self[keyPath: sound].note = isSimple ? "Simpler sound" : "\(first.name) didn't load" }
                 } else if picked {
                     // Only the user's own choice is remembered, never a stand-in.
                     UserDefaults.standard.set(i.id, forKey: bass ? "chosenBass" : "chosenInstrument")
@@ -630,7 +620,7 @@ final class Studio: ObservableObject {
             }
             self[keyPath: sound].loading = false
             self[keyPath: sound].note = "No sound could be loaded"
-            if picked, let failure { problem = "“\(first.name)” didn't load, and neither did the basic piano. \(soundProblem(failure))" }
+            if picked, let failure { problem = "“\(first.name)” didn't load, and neither did the simple piano. \(soundProblem(failure))" }
         }
     }
 

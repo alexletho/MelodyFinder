@@ -171,17 +171,17 @@ enum Tour {
         studio.open(file)
         while studio.stage == .working { await wait(0.1) }
         await picture("launch")
-        for i in studio.library.picks.flatMap(\.items) {
+        for i in studio.library.all {
             studio.choose(i); await loaded()
             state("chose \(i.name)")
             if studio.problem != nil { await picture("problem"); studio.problem = nil; await wait(0.5) }
         }
-        for i in studio.library.picks.flatMap(\.items) { studio.choose(i) }
+        for i in studio.library.all { studio.choose(i) }
         await loaded()
         state("after quick changes")
     }
 
-    /// `--tour <folder> --open <file> --menus [name of a sound that can't load]`: only sounds that play are offered.
+    /// `--tour <folder> --open <file> --menus [name of a sound that can't load]`: the list of sounds.
     /// The environment variable SAMPLERS replaces the folder of sampled instruments.
     static func menus(_ studio: Studio, _ file: URL, broken: String?) async {
         // Closing a message would quit the hidden app, as in `times`.
@@ -189,29 +189,19 @@ enum Tour {
         class_replaceMethod(type(of: NSApp.delegate!), #selector(NSApplicationDelegate.applicationShouldTerminateAfterLastWindowClosed(_:)), imp_implementationWithBlock(stay), "B@:@")
         func check(_ what: String, _ ok: Bool, _ saw: String) { say("\(ok ? "ok  " : "FAIL") \(what): \(saw)") }
         func loaded() async { for _ in 0..<1000 where studio.loadingInstrument { await wait(0.01) } }
-        let pulse = Pulse(), t = Date(), all = InstrumentLibrary.scan(), scanned = Date().timeIntervalSince(t)
-        let missing = await Task.detached { all.all.filter { !$0.hasItsSamples }.map(\.id) }.value
-        say(String(format: "listed in %.0f ms, samples looked up in %.0f ms, longest wait of the window %d ms", scanned * 1000, (Date().timeIntervalSince(t) - scanned) * 1000, pulse.take()))
         await loaded()
         let saved = UserDefaults.standard.string(forKey: "chosenInstrument") ?? "none"
-        say("saved \(saved), plays \(studio.instrument.name)")
-        if saved != "none", !studio.library.all.contains(where: { $0.id == saved }) {
-            check("a hidden choice is replaced quietly", studio.melodySound.note == nil && studio.problem == nil && !studio.loadingInstrument, studio.instrument.name)
-        }
+        let known = studio.library.all.first { $0.id == saved }
+        check("starts with the saved sound or the piano, without a word", studio.instrument == known ?? studio.library.all[0] && studio.melodySound.note == nil && studio.problem == nil, "saved \(saved), plays \(studio.instrument.name)")
         studio.open(file)
         while studio.stage == .working { await wait(0.1) }
         await wait(1)
-        check("sounds without samples are hidden", !studio.library.all.contains { missing.contains($0.id) }, "\(missing.count) of \(all.folders.flatMap(\.items).count)")
         if let broken, let i = studio.library.all.first(where: { $0.name == broken }) {
-            let before = studio.instrument
             studio.choose(i); await loaded(); await wait(0.3)
-            check("a sound that fails is replaced and hidden", studio.instrument == before && studio.problem != nil && !studio.library.all.contains(i) && InstrumentLibrary.scan().all.contains(i), studio.problem ?? "no message")
+            check("a sound that fails is replaced by the simple one", studio.instrument == i.simple && studio.library.all.contains(i.simple) && !studio.library.all.contains(i) && studio.problem != nil, studio.problem ?? "no message")
         }
-        check("no empty groups", studio.library.folders.allSatisfy { !$0.items.isEmpty } && studio.library.picks.allSatisfy { !$0.items.isEmpty }, "")
-        check("the basic sounds stay", InstrumentLibrary.basic.allSatisfy(studio.library.all.contains), "")
-        // The menu itself is filled only when it opens on the screen, so this lists what it's made from.
-        for g in studio.library.picks { say("PICKS \(g.group): \(g.items.map(\.name).joined(separator: ", "))") }
-        for f in studio.library.folders { say("GROUP \(f.name): \(f.items.count)") }
+        check("each sound is there once", Set(studio.library.all.map(\.id)).count == 14 && Set(studio.library.all.map(\.program)).count == 14, "\(studio.library.all.count)")
+        for g in studio.library.groups { say("GROUP \(g.name): \(g.items.map { $0.name + ($0.isSampled ? "" : " (macOS)") }.joined(separator: ", "))") }
     }
 
     /// `--tour <folder> --times <link of a video of about 30 s>`: times typed or pasted with a link, and a melody that
@@ -1208,7 +1198,7 @@ enum Tour {
         await wait(0.5)
 
         try? studio.midi.write(to: folder!.appendingPathComponent(tag + ".mid"))
-        for i in studio.library.picks.flatMap(\.items).prefix(8) { studio.choose(i) }
+        for i in studio.library.all.prefix(8) { studio.choose(i) }
         await wait(1.5)
         say("instrument after quick changes: \(studio.instrument.name), loading \(studio.loadingInstrument)")
         exit(0)

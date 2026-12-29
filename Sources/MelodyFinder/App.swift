@@ -71,7 +71,7 @@ struct MenuCommands: Commands {
 }
 
 /// Developer check without a window: `MelodyFinder --check <file or YouTube link>`, `--check --reference <folder>`,
-/// `--check --listen <auto, lead, voice, bass, both, all or solo> <file>`, `--check --playback <file>` (silent), `--check --playback [--only <case>] [--repeat <times>]` (silent, pauses in many ways), `--check --loading` (quick changes of sound) or `--check --instruments [part of a path]`.
+/// `--check --listen <auto, lead, voice, bass, both, all or solo> <file>`, `--check --playback <file>` (silent), `--check --playback [--only <case>] [--repeat <times>]` (silent, pauses in many ways), `--check --loading` (quick changes of sound) or `--check --instruments`.
 enum Check {
     static func run() -> Never {
         let a = CommandLine.arguments
@@ -85,7 +85,7 @@ enum Check {
                 } else if a.contains("--loading") {
                     if try await !loading() { exit(1) }
                 } else if a.contains("--instruments") {
-                    instruments(named: a.last!.hasPrefix("--") ? nil : a.last!)
+                    instruments()
                 } else {
                     // Times may follow: `--check song.wav 1:20-2:05`
                     let last = a.last!, times = YouTubeLink.section(in: last)
@@ -122,22 +122,21 @@ enum Check {
     /// Kept until the end, as in the app: CoreAudio crashed when this player was thrown away after loading all the sounds.
     private static let player = Player()
 
-    /// Without a name: the picked sounds. Loads each into the player too, which stays silent.
-    static func instruments(named name: String?) {
+    /// Loads each sound into the player too, which stays silent.
+    static func instruments() {
         print("may open \(OpenFiles.limit) files")
         Leveling.remembers = false
-        let library = InstrumentLibrary.scan()
         player.mute()
-        let some = name.map { n in library.folders.flatMap(\.items).filter { $0.id.contains(n) && $0.hasItsSamples } }
-        for i in some ?? library.picks.flatMap(\.items) {
+        let sounds = InstrumentLibrary.scan().all
+        for i in sounds + sounds.filter(\.isSampled).map(\.simple) {
             let t = Date()
             do {
                 let l = try Leveling.measure(i)
                 try player.load(i)
                 let s = Date().timeIntervalSince(t), again = try Leveling.measure(i)
                 let same = abs(again.gain / l.gain - 1) < 0.15 && again.transpose == l.transpose
-                print(String(format: "%@: gain %.2f, transpose %d, %.2f s%@", i.name, l.gain, l.transpose, s, same ? "" : String(format: " FAILED: then gain %.2f, transpose %d", again.gain, again.transpose)))
-            } catch { print(i.name, "FAILED:", soundProblem(error), error) }
+                print(String(format: "%@\(i.isSampled ? "" : " (macOS)"): gain %.2f, transpose %d, %.2f s%@", i.name, l.gain, l.transpose, s, same ? "" : String(format: " FAILED: then gain %.2f, transpose %d", again.gain, again.transpose)))
+            } catch { print(i.name, i.isSampled ? "" : "(macOS)", "FAILED:", soundProblem(error), error) }
         }
     }
 
@@ -145,7 +144,7 @@ enum Check {
     static func loading() async throws -> Bool {
         Leveling.remembers = false
         player.mute()
-        let picks = InstrumentLibrary.scan().picks.flatMap(\.items)
+        let picks = InstrumentLibrary.scan().all
         await withTaskGroup(of: Void.self) { group in
             for i in picks { group.addTask { try? player.load(i) } }
         }
@@ -186,7 +185,7 @@ enum Check {
         let r = try await Recording.load(URL(fileURLWithPath: path), section: section)
         let h = try Recognizer().hear(r, source: .auto) { _, _ in }
         let notes = h.notes(for: .auto)
-        let player = Player(), picks = InstrumentLibrary.scan().picks.flatMap(\.items)
+        let player = Player(), picks = InstrumentLibrary.scan().all
         player.mute()
         try player.load(picks[0])
         player.set(recording: r, notes: notes)
@@ -282,7 +281,7 @@ enum Check {
         add("device change while playing", 1, 3, { try $0.play(); try await wait(1); $0.stopLikeADeviceChange(); try await wait(1) })
         add("two device changes while playing", 1, 3, { try $0.play(); try await wait(1); $0.stopLikeADeviceChange(); $0.stopLikeADeviceChange(); try await wait(1) })
         add("device change while playing at 50%", 0.5, 3, { try $0.play(); try await wait(1); $0.stopLikeADeviceChange(); try await wait(1) })
-        let (r, notes) = rhythm(), piano = InstrumentLibrary.scan().picks.flatMap(\.items)[0]
+        let (r, notes) = rhythm(), piano = InstrumentLibrary.scan().all[0]
 
         /// Milliseconds until the original was heard (nil: never) and from it to the melody, and how loud the melody was.
         @Sendable func measure(_ c: Case, times: Int) async throws -> [(heard: Double?, lag: Double, melody: Float)] {

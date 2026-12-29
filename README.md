@@ -13,7 +13,7 @@ Give it a YouTube link, an audio or video file, or hum into the microphone. It w
 
 - **Finds the part you want.** Melody, singing, bass, melody and bass together, all notes, or a single instrument. Automatic picks for you.
 - **Compares with a scale.** It detects the key, marks notes outside the scale in orange, and can correct doubtful ones.
-- **Plays it back.** Hear the original, the recognized notes, or a mix, at 25 to 100% speed. It uses the sampled instruments that are already on your Mac, and lists only those that can play here. If there are none, it uses the basic sounds of macOS.
+- **Plays it back.** Hear the original, the recognized notes, or a mix, at 25 to 100% speed. Choose from 14 sounds, from piano to synth bass. They use sampled instruments if your Mac has them, and the simpler sounds of macOS if not.
 - **Shows what to press.** A piano beside the notes, and a guitar neck if you want one.
 - **Counts in bars.** The ruler shows bars and beats (5.2 is the second beat of bar 5) or the time.
 - **Lets you correct it.** Move, add, copy, stretch, mute and delete notes, and line them up with the beat.
@@ -70,7 +70,7 @@ Start them with `open -n -W --stdout out.txt "build/Melody Finder.app" --args â€
 - `--check --playback song.wav`: do the original and the melody line up (silent)
 - `--check --playback`: do both come back after every kind of pause and after a device change (about 3 minutes, shorter with `--repeat 3`)
 - `--check --loading`: many quick changes of sound
-- `--check --instruments [part of a path]`: loudness and octave of each sound
+- `--check --instruments`: loudness and octave of each sound
 
 `Tour.swift` clicks through the window by itself while the app stays hidden. It's only compiled with `swift build -Xswiftc -DTOUR`. Start it with `--tour <folder for pictures>` and one of these:
 
@@ -81,7 +81,7 @@ Start them with `open -n -W --stdout out.txt "build/Melody Finder.app" --args â€
 - `--open <song> --muting`: playing, muting and the piano
 - `--open <song> --editing`: melody and bass, and edit mode
 - `--open <song> --bars`: the bar ruler and zooming
-- `--open <song> --menus`: only sounds that play are offered
+- `--open <song> --menus`: the list of sounds
 
 </details>
 
