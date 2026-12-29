@@ -243,7 +243,7 @@ Copyright 2022 Spotify AB
 
 ## Demucs by Meta (separates voice, drums, bass and other instruments)
 
-The trained `htdemucs` model, converted to Core ML with tools/convert_demucs.py.
+The trained `htdemucs` model, converted to Core ML with tools/convert_demucs.py. Demucs is released under the MIT license below. Its authors haven't said clearly whether that also covers the trained weights, which were partly trained on music data meant for research. Check this before any commercial use.
 
 ```
 MIT License
@@ -268,6 +268,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Hooktheory dataset (taught the app to pick the melody)
+
+The numbers in `Sources/MelodyCore/Arrangement.swift` that weigh the clues for a melody note were trained partly with melodies from the Hooktheory dataset of [Sheet Sage](https://github.com/chrisdonahue/sheetsage) by Chris Donahue, John Thickstun and Percy Liang, made from [TheoryTab](https://www.hooktheory.com/theorytab) by Hooktheory and its contributors. The dataset is licensed under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/): credit, no commercial use, and the same license for adapted versions. The dataset itself is not included. The trained numbers are shared under the same terms.
 
 ## yt-dlp and Deno
 
