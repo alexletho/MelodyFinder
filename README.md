@@ -59,7 +59,7 @@ Both networks run on your Mac with Core ML. YouTube links use [yt-dlp](https://g
 - `Sources/MelodyFinder`: the app. `Recognizer` runs the two networks, `Player` keeps the original and the melody in time.
 - `Tests`: run them with `swift test`.
 - `Resources`: the two networks. `tools/convert_demucs.py` converted Demucs. Its weights are stored in parts, and `build.sh` puts them together.
-- `tools/train`: the scripts that trained `Arrangement`, kept as they were run. They used 83 short parts of real songs with melodies from the Hooktheory dataset, and 52 made-up band recordings. The recordings and the dataset are not included.
+- `tools/train`: the scripts that trained `Arrangement`, kept as they were run. They used 83 short parts of real songs with melodies from the Hooktheory dataset, and 52 made-up band recordings. The recordings and the dataset are not included. The dataset is for non-commercial use, so the app is too: see [LICENSES.md](LICENSES.md).
 
 <details>
 <summary>Checks without a window</summary>
