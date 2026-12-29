@@ -2,7 +2,7 @@
 
 A Mac app that finds the melody in a piece of music and shows you which notes to play.
 
-Give it a YouTube link, an audio or video file, or hum into the microphone. It writes down the notes, compares them with a scale, plays them back with your Logic Pro instruments, and exports MIDI. Everything is recognized on your Mac. Nothing is uploaded.
+Give it a YouTube link, an audio or video file, or hum into the microphone. It writes down the notes, compares them with a scale, plays them back with sampled instruments, and exports MIDI. Everything is recognized on your Mac. Nothing is uploaded.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/melody-and-bass-dark.png">
@@ -13,11 +13,11 @@ Give it a YouTube link, an audio or video file, or hum into the microphone. It w
 
 - **Finds the part you want.** Melody, singing, bass, melody and bass together, all notes, or a single instrument. Automatic picks for you.
 - **Compares with a scale.** It detects the key, marks notes outside the scale in orange, and can correct doubtful ones.
-- **Plays it back.** Hear the original, the recognized notes, or a mix, at 25 to 100% speed. It uses the sampled instruments of Logic Pro if you have it, and basic sounds if you don't.
+- **Plays it back.** Hear the original, the recognized notes, or a mix, at 25 to 100% speed. It uses the sampled instruments that are already on your Mac and can play in other apps. If there are none, it uses the basic sounds of macOS.
 - **Shows what to press.** A piano beside the notes, and a guitar neck if you want one.
-- **Counts like Logic.** The ruler shows bars and beats (5.2 is the second beat of bar 5) or the time.
+- **Counts in bars.** The ruler shows bars and beats (5.2 is the second beat of bar 5) or the time.
 - **Lets you correct it.** Move, add, copy, stretch, mute and delete notes, and line them up with the beat.
-- **Exports.** A MIDI file with separate melody and bass tracks, opened directly in Logic if you like.
+- **Exports.** A MIDI file with separate melody and bass tracks, for any music app.
 
 ![Edit mode, with the grid and Quantize](screenshots/edit-notes.png)
 
@@ -86,4 +86,4 @@ Start them with `open -n -W --stdout out.txt "build/Melody Finder.app" --args â€
 
 ## Licenses
 
-Basic Pitch is under the Apache License 2.0 and Demucs under the MIT License. See [LICENSES.md](LICENSES.md). Logic Pro is a trademark of Apple Inc. This project isn't affiliated with Apple.
+Basic Pitch is under the Apache License 2.0 and Demucs under the MIT License. See [LICENSES.md](LICENSES.md).
